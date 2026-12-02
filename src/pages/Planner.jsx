@@ -6,6 +6,7 @@ import { loadDeals } from '../lib/deals'
 import { loadClients } from '../lib/data'
 import { loadSettings, getDealStages, getTrainingCategories, getTrainingExercises } from '../lib/settings'
 import { logo_rion_notag } from '../lib/icons'
+import MoneyInput from '../components/MoneyInput'
 
 const NAVY = '#3D5570'
 const DEEP = '#2A3D54'
@@ -826,7 +827,7 @@ function WeekTab({
               <input type="checkbox" checked={l.done} onChange={e => updateLodgement(l.id, { done: e.target.checked })} />
               <input type="number" value={l.priority} onChange={e => updateLodgement(l.id, { priority: e.target.value })} style={{ ...inp(), width: 40 }} />
               <input value={l.name} onChange={e => updateLodgement(l.id, { name: e.target.value })} placeholder="Deal name" style={{ ...inp(), flex: 1, textDecoration: l.done ? 'line-through' : 'none', color: l.done ? SLATE : '#1a1a1a' }} />
-              <input type="number" value={l.amount} onChange={e => updateLodgement(l.id, { amount: e.target.value })} placeholder="$" style={{ ...inp(), width: 100, textAlign: 'right', textDecoration: l.done ? 'line-through' : 'none', color: l.done ? SLATE : '#1a1a1a' }} />
+              <MoneyInput value={l.amount} onCommit={v => updateLodgement(l.id, { amount: v })} placeholder="$" style={{ ...inp(), width: 100, textAlign: 'right', textDecoration: l.done ? 'line-through' : 'none', color: l.done ? SLATE : '#1a1a1a' }}/>
               <IconBtn danger title="Remove" onClick={() => removeLodgement(l.id)}>✕</IconBtn>
             </div>
           ))}
@@ -850,7 +851,7 @@ function WeekTab({
             <div key={s.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0', borderBottom: '1px solid #f0f2f5' }}>
               <input type="checkbox" checked={s.done} onChange={e => updateSettlement(s.id, { done: e.target.checked })} />
               <input value={s.name} onChange={e => updateSettlement(s.id, { name: e.target.value })} placeholder="Deal name" style={{ ...inp(), flex: 1, textDecoration: s.done ? 'line-through' : 'none', color: s.done ? SLATE : '#1a1a1a' }} />
-              <input type="number" value={s.amount} onChange={e => updateSettlement(s.id, { amount: e.target.value })} placeholder="$" style={{ ...inp(), width: 100, textAlign: 'right', textDecoration: s.done ? 'line-through' : 'none', color: s.done ? SLATE : '#1a1a1a' }} />
+              <MoneyInput value={s.amount} onCommit={v => updateSettlement(s.id, { amount: v })} placeholder="$" style={{ ...inp(), width: 100, textAlign: 'right', textDecoration: s.done ? 'line-through' : 'none', color: s.done ? SLATE : '#1a1a1a' }}/>
               <IconBtn danger title="Remove" onClick={() => removeSettlement(s.id)}>✕</IconBtn>
             </div>
           ))}

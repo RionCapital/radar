@@ -13,6 +13,7 @@ import { downloadFileNotePdf, downloadFileNotesPdf } from '../lib/fileNotePdf'
 import ServicingCalculator from '../components/ServicingCalculator'
 import OwnerSplit, { ownersOf, ownersSummary } from '../components/OwnerSplit'
 import BusinessFinancials from '../components/BusinessFinancials'
+import MoneyInput from '../components/MoneyInput'
 import { HEM_EXPENSE_TYPES, NON_HEM_EXPENSE_TYPES, RENT_EXPENSE_TYPES, isHemExpense, investmentPropertyExpenses } from '../lib/servicing'
 import { assessServicing, resolvePolicy } from '../lib/servicing'
 import { getServicingPolicy } from '../lib/settings'
@@ -675,25 +676,13 @@ function LiveNumber({ value, onCommit, placeholder, step, small }) {
 // 1,400,000 after leaving the field. Uses type="text" rather than
 // type="number" because a native number input rejects commas outright, the
 // same issue that caused the LVR alignment bug earlier in this file.
+// Money, formatted as you type: 1400000 reads 1,400,000 while you're still
+// in the field, not only once you leave it. Whole dollars — a decimal is
+// rounded away on commit. MoneyInput carries the caret handling.
 function LiveNumberFormatted({ value, onCommit, placeholder, small }) {
-  const [val, setVal] = useState(value ?? '')
-  const [focused, setFocused] = useState(false)
-  useEffect(() => { if (!focused) setVal(value ?? '') }, [value, focused])
-  const display = focused ? val : (value !== '' && value != null ? Number(value).toLocaleString() : '')
   return (
-    <input
-      style={small ? rowInp : inp}
-      type="text" inputMode="decimal"
-      value={display}
-      placeholder={placeholder}
-      onFocus={()=>{ setFocused(true); setVal(value ?? '') }}
-      onChange={e=>setVal(e.target.value.replace(/[^0-9.]/g,''))}
-      onBlur={()=>{
-        setFocused(false)
-        const num = val === '' ? '' : Number(val)
-        if (num !== (value ?? '')) onCommit(num)
-      }}
-    />
+    <MoneyInput value={value} onCommit={onCommit} placeholder={placeholder}
+      align="left" style={small ? rowInp : inp} />
   )
 }
 function LiveSelect({ value, onCommit, options, placeholder='— Select —', allowBlank=true, small }) {
@@ -1039,7 +1028,7 @@ function CommissionTab({ deal, updateDeal }) {
               {mode==='amount' && (
                 <div style={{ display:'flex', alignItems:'center', gap:6, marginTop:6 }}>
                   <span style={{ fontSize:12, color:'#7A8090' }}>$</span>
-                  <input type="number" value={ov.upfrontAmountOverride ?? ''} onChange={e=>updateDeal({ _commission:{ ...ov, upfrontAmountOverride: e.target.value===''?'':Number(e.target.value), upfrontRateOverride:null } })}
+                  <MoneyInput value={ov.upfrontAmountOverride} onCommit={v=>updateDeal({ _commission:{ ...ov, upfrontAmountOverride: v, upfrontRateOverride:null } })}
                     style={{ width:120, border:'1px solid #e8eaed', borderRadius:5, padding:'5px 8px', fontSize:12, fontFamily:'inherit' }} />
                 </div>
               )}
@@ -2561,7 +2550,7 @@ function StructureTab({ d, editing, set, updateDeal }) {
                             <div style={{ width:170 }}>
                               <div style={fld}>Lease income</div>
                               <div style={{ display:'flex', gap:4 }}>
-                                <input type="number" value={r.leaseIncome ?? ''} onChange={e=>updSecurityPatch(i,{leaseIncome:e.target.value})} style={box} />
+                                <MoneyInput value={r.leaseIncome} onCommit={v=>updSecurityPatch(i,{leaseIncome:v})} style={box} />
                                 <select value={r.leaseIncomeFreq || 'Annually'} onChange={e=>updSecurityPatch(i,{leaseIncomeFreq:e.target.value})} style={{...box, width:100}}>
                                   {FREQUENCIES.map(f=><option key={f}>{f}</option>)}
                                 </select>
@@ -2570,7 +2559,7 @@ function StructureTab({ d, editing, set, updateDeal }) {
                             <div style={{ width:170 }}>
                               <div style={fld}>Lease expenses</div>
                               <div style={{ display:'flex', gap:4 }}>
-                                <input type="number" value={r.leaseExpenses ?? ''} onChange={e=>updSecurityPatch(i,{leaseExpenses:e.target.value})} style={box} />
+                                <MoneyInput value={r.leaseExpenses} onCommit={v=>updSecurityPatch(i,{leaseExpenses:v})} style={box} />
                                 <select value={r.leaseExpensesFreq || 'Annually'} onChange={e=>updSecurityPatch(i,{leaseExpensesFreq:e.target.value})} style={{...box, width:100}}>
                                   {FREQUENCIES.map(f=><option key={f}>{f}</option>)}
                                 </select>
@@ -2808,7 +2797,7 @@ function StructureTab({ d, editing, set, updateDeal }) {
                       <div style={{ width:210 }}>
                         <div style={fld}>Rental income</div>
                         <div style={{ display:'flex', gap:4 }}>
-                          <input type="number" value={r.rentalIncome ?? ''} onChange={e=>updRealEstateAsset(i,'rentalIncome',e.target.value)} style={box} />
+                          <MoneyInput value={r.rentalIncome} onCommit={v=>updRealEstateAsset(i,'rentalIncome',v)} style={box} />
                           <select value={r.rentalIncomeFreq || 'Annually'} onChange={e=>updRealEstateAsset(i,'rentalIncomeFreq',e.target.value)} style={{...box, width:110}}>
                             {FREQUENCIES.map(f=><option key={f}>{f}</option>)}
                           </select>
@@ -2817,7 +2806,7 @@ function StructureTab({ d, editing, set, updateDeal }) {
                       <div style={{ width:210 }}>
                         <div style={fld}>Property expenses</div>
                         <div style={{ display:'flex', gap:4 }}>
-                          <input type="number" value={r.propertyExpenses ?? ''} onChange={e=>updRealEstateAsset(i,'propertyExpenses',e.target.value)} style={box} />
+                          <MoneyInput value={r.propertyExpenses} onCommit={v=>updRealEstateAsset(i,'propertyExpenses',v)} style={box} />
                           <select value={r.propertyExpensesFreq || 'Annually'} onChange={e=>updRealEstateAsset(i,'propertyExpensesFreq',e.target.value)} style={{...box, width:110}}>
                             {FREQUENCIES.map(f=><option key={f}>{f}</option>)}
                           </select>

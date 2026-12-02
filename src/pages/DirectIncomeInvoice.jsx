@@ -10,6 +10,7 @@ import {
 } from '../lib/directIncome'
 import { downloadTaxInvoicePdf, fmt2 } from '../lib/directIncomePdf'
 import PayeePicker from '../components/PayeePicker'
+import MoneyInput from '../components/MoneyInput'
 
 const NAVY = '#3D4F6B'
 const PINK = '#EB99C2'
@@ -305,13 +306,13 @@ export default function DirectIncomeInvoice() {
                   </td>
                   <td style={{ padding: '6px 6px' }}><input disabled={locked} value={it.description} onChange={e => updateItem(it.id, { description: e.target.value })} style={{ ...inputStyle, width: 200 }} /></td>
                   <td style={{ padding: '6px 6px' }}><input disabled={locked} type="number" value={it.qty} onChange={e => updateItem(it.id, { qty: e.target.value })} style={{ ...inputStyle, width: 55, textAlign: 'right' }} /></td>
-                  <td style={{ padding: '6px 6px' }}><input disabled={locked} type="number" value={it.price} onChange={e => updateItem(it.id, { price: e.target.value })} style={{ ...inputStyle, width: 90, textAlign: 'right' }} /></td>
+                  <td style={{ padding: '6px 6px' }}><MoneyInput value={it.price} onCommit={v => updateItem(it.id, { price: v })} disabled={locked} style={{ ...inputStyle, width: 90, textAlign: 'right' }}/></td>
                   <td style={{ padding: '6px 6px' }}><input disabled={locked} value={it.account} onChange={e => updateItem(it.id, { account: e.target.value })} style={{ ...inputStyle, width: 180 }} /></td>
                   <td style={{ padding: '6px 6px' }}>
                     <input disabled={locked} value={it.taxRate} onChange={e => updateItem(it.id, { taxRate: e.target.value })}
                       list="direct-income-invoice-tax-rates" style={{ ...inputStyle, width: 130 }} />
                   </td>
-                  <td style={{ padding: '6px 6px' }}><input disabled={locked} type="number" value={it.taxAmount} onChange={e => updateItem(it.id, { taxAmount: e.target.value === '' ? '' : Number(e.target.value) })} style={{ ...inputStyle, width: 90, textAlign: 'right' }} /></td>
+                  <td style={{ padding: '6px 6px' }}><MoneyInput value={it.taxAmount} onCommit={v => updateItem(it.id, { taxAmount: v })} disabled={locked} style={{ ...inputStyle, width: 90, textAlign: 'right' }}/></td>
                   <td style={{ padding: '6px 6px', textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>${fmt3(it.amount)}</td>
                   <td style={{ padding: '6px 6px' }}>
                     {!locked && items.length > 1 && (

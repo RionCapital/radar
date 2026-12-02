@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { loadDeals, saveDeals as libSaveDeals } from '../lib/deals'
 import { mapRradarContactToDealContact } from '../lib/data'
 import { loadSettings, getDealStages } from '../lib/settings'
+import MoneyInput from './MoneyInput'
 // Kept in sync with the same taxonomy in src/pages/DealPage.jsx — Category
 // drives which Transaction Types are valid. If this list changes, update it
 // in both places (no shared constants file yet).
@@ -317,8 +318,7 @@ export default function NewOpportunityModal({
             </div>
             <div>
               <label style={lbl}>Loan amount ($)</label>
-              <input style={inp} type="number" value={amount} placeholder="e.g. 650000"
-                onChange={e => setAmount(e.target.value)} />
+              <MoneyInput value={amount} onCommit={v => setAmount(v)} style={inp} placeholder="e.g. 650000"/>
             </div>
           </div>
 

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import MoneyInput from './MoneyInput'
 import {
   assessServicing, sensitivity, resolvePolicy, maxLoanAtDscr,
   DEFAULT_SERVICING_POLICY, isIndividual, resolveProperty, tenantRows, tenantYearsRemaining,
@@ -40,9 +41,7 @@ const FRow = ({ label, value, onCommit, hint, readOnly, tone }) => (
     </div>
     {readOnly
       ? <span style={{ fontSize: 12.5, fontWeight: 700, color: tone === 'navy' ? NAVY : '#2A3545', whiteSpace: 'nowrap' }}>{value}</span>
-      : <input type="number" value={value ?? ''}
-          onChange={e => onCommit(e.target.value === '' ? '' : Number(e.target.value))}
-          style={{ ...inp, width: 170, textAlign: 'right' }} />}
+      : <MoneyInput value={value} onCommit={onCommit} style={{ ...inp, width: 170 }} />}
   </div>
 )
 const th = { padding: '6px 8px', fontSize: 9.5, color: '#fff', background: NAVY, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.03em', textAlign: 'left', whiteSpace: 'nowrap' }
@@ -180,7 +179,7 @@ export default function ServicingCalculator({ contacts, structure, settingsPolic
                   onChange={e => onContributionsChange(funding.contributions.map((x, ix) => ix === i ? { ...x, label: e.target.value } : x))}
                   style={{ ...inp, flex: 1, maxWidth: 260 }} />
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <input type="number" value={c.amount ?? ''}
+                  <MoneyInput value={c.amount}
                     onChange={e => onContributionsChange(funding.contributions.map((x, ix) => ix === i ? { ...x, amount: e.target.value === '' ? '' : Number(e.target.value) } : x))}
                     style={{ ...inp, width: 170, textAlign: 'right' }} />
                   <button onClick={() => onContributionsChange(funding.contributions.filter((_, ix) => ix !== i))}
@@ -203,9 +202,9 @@ export default function ServicingCalculator({ contacts, structure, settingsPolic
           </div>
         ) : (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-            <F label="Purchase price"><input type="number" value={property.purchasePrice || ''} onChange={e => setProperty('purchasePrice', e.target.value)} style={{ ...inp, width: '100%' }} /></F>
-            <F label="Stamp duty"><input type="number" value={property.stampDuty || ''} onChange={e => setProperty('stampDuty', e.target.value)} style={{ ...inp, width: '100%' }} /></F>
-            <F label="Other acquisition costs"><input type="number" value={property.acquisitionCosts || ''} onChange={e => setProperty('acquisitionCosts', e.target.value)} style={{ ...inp, width: '100%' }} /></F>
+            <F label="Purchase price"><MoneyInput value={property.purchasePrice} onCommit={v => setProperty('purchasePrice', v)} align="left" style={{ ...inp, width: '100%' }} /></F>
+            <F label="Stamp duty"><MoneyInput value={property.stampDuty} onCommit={v => setProperty('stampDuty', v)} align="left" style={{ ...inp, width: '100%' }} /></F>
+            <F label="Other acquisition costs"><MoneyInput value={property.acquisitionCosts} onCommit={v => setProperty('acquisitionCosts', v)} align="left" style={{ ...inp, width: '100%' }} /></F>
           </div>
         )}
       </div>
@@ -214,8 +213,8 @@ export default function ServicingCalculator({ contacts, structure, settingsPolic
         <div style={{ fontSize: 12, fontWeight: 700, color: NAVY, marginBottom: 10 }}>Proposed loan</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
           <F label="Loan amount" hint={onFundingChange ? 'From the funding table.' : undefined}>
-            <input type="number" value={resolved.loanAmount || ''} disabled={!!onFundingChange}
-              onChange={e => setProperty('loanAmount', e.target.value)}
+            <MoneyInput value={resolved.loanAmount} disabled={!!onFundingChange} align="left"
+              onCommit={v => setProperty('loanAmount', v)}
               style={{ ...inp, width: '100%', background: onFundingChange ? '#f8fafc' : '#fff' }} />
           </F>
           <F label="Rate" hint={`Assessed at ${pct(prop ? prop.assessedRate : null)} after the buffer.`}><input type="number" step="0.01" value={property.rate || ''} onChange={e => setProperty('rate', e.target.value)} style={{ ...inp, width: '100%' }} /></F>
@@ -256,7 +255,7 @@ export default function ServicingCalculator({ contacts, structure, settingsPolic
                 return (
                   <tr key={t.id || i}>
                     <td style={td}><input value={t.name || ''} onChange={e => updTenant(i, 'name', e.target.value)} placeholder="Tenant name" style={{ ...inp, width: '100%', minWidth: 130 }} /></td>
-                    <td style={td}><input type="number" value={t.annualRent || ''} onChange={e => updTenant(i, 'annualRent', e.target.value)} style={{ ...inp, width: 110, textAlign: 'right' }} /></td>
+                    <td style={td}><MoneyInput value={t.annualRent} onCommit={v => updTenant(i, 'annualRent', v)} style={{ ...inp, width: 110 }} /></td>
                     <td style={td}><input type="date" value={t.leaseExpiry || ''} onChange={e => updTenant(i, 'leaseExpiry', e.target.value)} style={{ ...inp, width: 140 }} /></td>
                     <td style={{ ...td, textAlign: 'right' }}>
                       {t.leaseExpiry
@@ -270,7 +269,7 @@ export default function ServicingCalculator({ contacts, structure, settingsPolic
                         {REVIEW_BASIS.map(r => <option key={r}>{r}</option>)}
                       </select>
                     </td>
-                    <td style={td}><input type="number" value={t.outgoingsRecoverable || ''} onChange={e => updTenant(i, 'outgoingsRecoverable', e.target.value)} style={{ ...inp, width: 100, textAlign: 'right' }} /></td>
+                    <td style={td}><MoneyInput value={t.outgoingsRecoverable} onCommit={v => updTenant(i, 'outgoingsRecoverable', v)} style={{ ...inp, width: 100 }} /></td>
                     <td style={td}><button onClick={() => rmTenant(i)} style={{ fontSize: 10, padding: '3px 8px', border: '1px solid #fecaca', background: '#fff', color: RED, borderRadius: 5, cursor: 'pointer' }}>✕</button></td>
                   </tr>
                 )
@@ -302,7 +301,7 @@ export default function ServicingCalculator({ contacts, structure, settingsPolic
               {RENT_BASIS.map(r => <option key={r}>{r}</option>)}
             </select>
           </F>
-          <F label="Outgoings — non-recoverable" hint="Land tax, management, landlord insurance — always deducted."><input type="number" value={property.outgoingsNonRecoverable || ''} onChange={e => setProperty('outgoingsNonRecoverable', e.target.value)} style={{ ...inp, width: '100%' }} /></F>
+          <F label="Outgoings — non-recoverable" hint="Land tax, management, landlord insurance — always deducted."><MoneyInput value={property.outgoingsNonRecoverable} onCommit={v => setProperty('outgoingsNonRecoverable', v)} align="left" style={{ ...inp, width: '100%' }} /></F>
           <F label="Vacancy allowance" hint={`Blank uses the house default of ${policy.vacancyAllowancePct}%.`}><input type="number" value={property.vacancyPct ?? ''} onChange={e => setProperty('vacancyPct', e.target.value)} placeholder={policy.vacancyAllowancePct} style={{ ...inp, width: '100%' }} /></F>
         </div>
       </div>

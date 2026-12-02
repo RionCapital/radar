@@ -9,6 +9,7 @@ import {
   importLeaseSubLimitUtilized, importLeaseSubLimitHeadroom,
 } from '../lib/mafFacilities'
 import NewOpportunityModal from '../components/NewOpportunityModal'
+import MoneyInput from '../components/MoneyInput'
 
 const NAVY = '#3D4F6B'
 const PINK = '#EB99C2'
@@ -137,7 +138,7 @@ export default function MafFacility({ clients, updateClient }) {
             {editing ? <input style={inputStyle} value={f.bank || ''} onChange={e => set('bank', e.target.value)} /> : <div>{facility.bank || '—'}</div>}
           </FieldGroup>
           <FieldGroup label="MAF Limit">
-            {editing ? <input style={inputStyle} type="number" value={f.amount} onChange={e => set('amount', e.target.value)} /> : <div style={{ fontWeight: 700 }}>{fmt(Number(facility.amount) || 0)}</div>}
+            {editing ? <MoneyInput value={f.amount} onCommit={v => set('amount', v)} style={inputStyle}/> : <div style={{ fontWeight: 700 }}>{fmt(Number(facility.amount) || 0)}</div>}
           </FieldGroup>
           <FieldGroup label="Start date">
             {editing ? <DateInput value={f.settled} onChange={v => set('settled', v)} style={inputStyle} /> : <div>{facility.settled ? fmtDate(facility.settled) : '—'}</div>}
@@ -196,7 +197,7 @@ export default function MafFacility({ clients, updateClient }) {
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14, alignItems: 'end' }}>
           <FieldGroup label="Import Lease limit ($)">
-            {editing ? <input style={inputStyle} type="number" value={f.importLeaseLimit || ''} onChange={e => set('importLeaseLimit', e.target.value)} /> : <div style={{ fontWeight: 700 }}>{fmt(Number(facility.importLeaseLimit) || 0)}</div>}
+            {editing ? <MoneyInput value={f.importLeaseLimit || ''} onCommit={v => set('importLeaseLimit', v)} style={inputStyle}/> : <div style={{ fontWeight: 700 }}>{fmt(Number(facility.importLeaseLimit) || 0)}</div>}
           </FieldGroup>
           <div>
             <div style={{ fontSize: 10, color: '#7A8090', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 4 }}>Utilized</div>

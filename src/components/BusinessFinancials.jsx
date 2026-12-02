@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import MoneyInput from './MoneyInput'
 import {
   BUSINESS_ADD_BACKS, BUSINESS_DEBT_TYPES, BUSINESS_REPAYMENT_TYPES, REVOLVING_DEBT_TYPES,
   businessEbitda, businessYears, businessProfitTo, businessDebtService, businessDebtTotals,
@@ -92,10 +93,17 @@ const Field = ({ label, children, w }) => (
   </div>
 )
 
+// Whole dollars with thousands separators. Rates, years and percentages do
+// NOT come through here — 6.25% and a 7.5-year term need their decimals.
 const MoneyIn = ({ value, onCommit, align = 'right' }) => (
-  <input type="number" value={value ?? ''}
+  <MoneyInput value={value} onCommit={onCommit} align={align} style={{ ...inp, width: '100%' }} />
+)
+
+// A plain number that keeps its decimals: rates, terms, percentages.
+const PlainNum = ({ value, onCommit, width, step }) => (
+  <input type="number" step={step} value={value ?? ''}
     onChange={e => onCommit(e.target.value === '' ? '' : Number(e.target.value))}
-    style={{ ...inp, width: '100%', textAlign: align }} />
+    style={{ ...inp, width: width || '100%', textAlign: 'right' }} />
 )
 
 const Pill = ({ tone, children }) => (
@@ -388,14 +396,14 @@ export default function BusinessFinancials({ contacts, structure, onChange, poli
                             <td style={td}><div style={{ width: 110, marginLeft: 'auto' }}>
                               <MoneyIn value={revolving ? d.limit : d.balance} onCommit={v => updDebt(b, i, revolving ? { limit: v } : { balance: v })} />
                             </div></td>
-                            <td style={td}><div style={{ width: 70, marginLeft: 'auto' }}><MoneyIn value={d.rate} onCommit={v => updDebt(b, i, { rate: v })} /></div></td>
+                            <td style={td}><div style={{ width: 70, marginLeft: 'auto' }}><PlainNum value={d.rate} step="0.01" onCommit={v => updDebt(b, i, { rate: v })} /></div></td>
                             <td style={td}><div style={{ width: 62, marginLeft: 'auto' }}>
                               {revolving ? <span style={{ fontSize: 11, color: '#cbd5e1' }}>—</span>
-                                : <MoneyIn value={d.termYears} onCommit={v => updDebt(b, i, { termYears: v })} />}
+                                : <PlainNum value={d.termYears} step="0.5" onCommit={v => updDebt(b, i, { termYears: v })} />}
                             </div></td>
                             <td style={td}><div style={{ width: 62, marginLeft: 'auto' }}>
                               {revolving ? <span style={{ fontSize: 11, color: '#cbd5e1' }}>—</span>
-                                : <MoneyIn value={d.amortYears} onCommit={v => updDebt(b, i, { amortYears: v })} />}
+                                : <PlainNum value={d.amortYears} step="0.5" onCommit={v => updDebt(b, i, { amortYears: v })} />}
                             </div></td>
                             <td style={td}>
                               {revolving ? <span style={{ fontSize: 11, color: '#7A8090' }}>Interest only</span> : (
@@ -547,7 +555,7 @@ export default function BusinessFinancials({ contacts, structure, onChange, poli
                   <option value="">—</option>{ELIMINATION_TYPES.map(x => <option key={x}>{x}</option>)}
                 </select>
               </td>
-              <td style={td}><input type="number" value={e.amount ?? ''} onChange={ev => updElim(i, 'amount', ev.target.value === '' ? '' : Number(ev.target.value))} style={{ ...inp, width: 110, textAlign: 'right' }} /></td>
+              <td style={td}><MoneyInput value={e.amount} onCommit={v => updElim(i, 'amount', v)} style={{ ...inp, width: 110 }} /></td>
               <td style={td}>
                 <select value={e.frequency || 'Annually'} onChange={ev => updElim(i, 'frequency', ev.target.value)} style={{ ...inp, width: 110 }}>
                   {FREQUENCIES.map(f => <option key={f}>{f}</option>)}

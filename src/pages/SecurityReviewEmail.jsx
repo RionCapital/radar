@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { getClientBroker } from '../lib/settings'
 import { calcRepayment } from '../lib/dateUtils'
 import { LOGO_DATA_URI, sendEmail, downloadEml, emailHeader, emailFooter } from '../lib/emailUtils'
+import MoneyInput from '../components/MoneyInput'
 
 const NAVY = '#3D4F6B'
 const PINK = '#EB99C2'
@@ -359,8 +360,7 @@ export default function SecurityReviewEmail({ clients, updateClient }) {
         <Section title="Property details">
           <div style={{ marginBottom: 8 }}>
             {label('Updated estimated value ($)')}
-            <input type="number" style={inp} value={estVal} onChange={e => setEstVal(e.target.value)}
-              placeholder={security.estVal ? String(security.estVal) : 'e.g. 850000'} />
+            <MoneyInput value={estVal} onCommit={v => setEstVal(v)} style={inp} placeholder={security.estVal ? String(security.estVal) : 'e.g. 850000'}/>
           </div>
           <div style={{ fontSize: 10, color: '#94a3b8', fontStyle: 'italic' }}>
             Current: {security.estVal ? fmt(security.estVal) : 'not set'} · LVR benchmark: {security.lvr !== undefined ? security.lvr : 80}%

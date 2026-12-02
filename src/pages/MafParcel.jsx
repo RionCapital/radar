@@ -11,6 +11,7 @@ import {
   importLeaseSubLimitUtilized, importLeaseSubLimitHeadroom,
 } from '../lib/mafFacilities'
 
+import MoneyInput from '../components/MoneyInput'
 const NAVY = '#3D4F6B'
 const PINK = '#EB99C2'
 
@@ -209,7 +210,7 @@ function AssetFinanceParcelView({ parcel, facility, updateParcel }) {
             {editing ? (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <FieldGroup label="Asset description"><input style={inp} value={p.assetDesc || ''} onChange={e => set('assetDesc', e.target.value)} /></FieldGroup>
-                <FieldGroup label="Financed amount ($)"><input style={inp} type="number" value={p.amount} onChange={e => set('amount', e.target.value)} /></FieldGroup>
+                <FieldGroup label="Financed amount ($)"><MoneyInput value={p.amount} onCommit={v => set('amount', v)} style={inp}/></FieldGroup>
                 <FieldGroup label="Interest rate (%)"><input style={inp} type="number" step="0.01" value={p.rate} onChange={e => set('rate', e.target.value)} /></FieldGroup>
                 <FieldGroup label="Rate type">
                   <select style={inp} value={p.rateType || 'Fixed'} onChange={e => set('rateType', e.target.value)}>
@@ -222,9 +223,9 @@ function AssetFinanceParcelView({ parcel, facility, updateParcel }) {
                   </select>
                 </FieldGroup>
                 <FieldGroup label="Term (years)"><input style={inp} type="number" value={p.term} onChange={e => set('term', e.target.value)} /></FieldGroup>
-                <FieldGroup label="Balloon / residual ($, optional)"><input style={inp} type="number" value={p.balloon} onChange={e => set('balloon', e.target.value)} /></FieldGroup>
+                <FieldGroup label="Balloon / residual ($, optional)"><MoneyInput value={p.balloon} onCommit={v => set('balloon', v)} style={inp}/></FieldGroup>
                 <FieldGroup label="One-off fees (optional)"><input style={inp} value={p.fees || ''} onChange={e => set('fees', e.target.value)} placeholder="e.g. $450 establishment" /></FieldGroup>
-                <FieldGroup label="Monthly ongoing fee ($, optional)"><input style={inp} type="number" value={p.monthlyFee} onChange={e => set('monthlyFee', e.target.value)} placeholder="e.g. 15" /></FieldGroup>
+                <FieldGroup label="Monthly ongoing fee ($, optional)"><MoneyInput value={p.monthlyFee} onCommit={v => set('monthlyFee', v)} style={inp} placeholder="e.g. 15"/></FieldGroup>
                 <FieldGroup label="Settlement date"><DateInput value={p.settled} onChange={v => set('settled', v)} style={inp} /></FieldGroup>
                 <FieldGroup label="Status">
                   <select style={inp} value={p.closed ? 'closed' : 'active'} onChange={e => set('closed', e.target.value === 'closed')}>
@@ -521,7 +522,7 @@ function ProgressParcelView({ parcel: p, updateParcel, inputStyle }) {
             <input style={inputStyle} value={p.name || ''} onChange={e => updateParcel({ name: e.target.value })} placeholder="e.g. Warehouse fitout" />
           </FieldGroup>
           <FieldGroup label="Approved sub-limit ($)">
-            <input style={inputStyle} type="number" value={p.approvedLimit} onChange={e => updateParcel({ approvedLimit: e.target.value })} />
+            <MoneyInput value={p.approvedLimit} onCommit={v => updateParcel({ approvedLimit: v })} style={inputStyle}/>
           </FieldGroup>
           <FieldGroup label="Status">
             <select style={inputStyle} value={p.closed ? 'closed' : (p.status || 'Active')} onChange={e => {

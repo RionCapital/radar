@@ -6,6 +6,7 @@ import { fmtDate, dateCellStyle, expiryBadge, calcRepayment, effectiveRpmt, buil
 import { Panel, PanelTitle, EditBtn, SaveBtn, CancelBtn, FieldGroup, Pill, DateInput } from '../components/UI'
 import LoanHistoryImport from '../components/LoanHistoryImport'
 import { loanStream, getLoanTypeStreams } from '../lib/settings'
+import MoneyInput from '../components/MoneyInput'
 
 export default function LoanAccount({ clients, updateClient }) {
   const { name, loanIdx } = useParams()
@@ -438,8 +439,8 @@ export default function LoanAccount({ clients, updateClient }) {
                 <FieldGroup label="Loan name"><input style={inp} value={l.lname||''} onChange={e=>set('lname',e.target.value)}/></FieldGroup>
                 <FieldGroup label="Bank"><input style={inp} value={l.bank||''} onChange={e=>set('bank',e.target.value)}/></FieldGroup>
                 <FieldGroup label="Security #"><input style={inp} value={l.security||''} onChange={e=>set('security',e.target.value)}/></FieldGroup>
-                <FieldGroup label="Original limit ($)"><input style={inp} type="number" value={l.amount||''} onChange={e=>set('amount',+e.target.value)}/></FieldGroup>
-                <FieldGroup label="Current balance ($)"><input style={inp} type="number" value={l.balance||''} onChange={e=>set('balance',+e.target.value)}/></FieldGroup>
+                <FieldGroup label="Original limit ($)"><MoneyInput value={l.amount||''} onCommit={v => set('amount',v)} style={inp}/></FieldGroup>
+                <FieldGroup label="Current balance ($)"><MoneyInput value={l.balance||''} onCommit={v => set('balance',v)} style={inp}/></FieldGroup>
                 <FieldGroup label="Direct">
                   <label style={{display:'flex',alignItems:'center',gap:6,fontSize:11,color:'var(--text-primary)',cursor:'pointer'}}>
                     <input type="checkbox" checked={!!l.direct} onChange={e=>set('direct',e.target.checked)}/>
@@ -468,11 +469,11 @@ export default function LoanAccount({ clients, updateClient }) {
                 <FieldGroup label="Fixed rate expiry"><DateInput style={inp} value={l.fixed||''} onChange={v=>set('fixed',v)}/></FieldGroup>
                 <FieldGroup label="IO expiry"><DateInput style={inp} value={l.io||''} onChange={v=>set('io',v)}/></FieldGroup>
                 <FieldGroup label="Balloon / residual ($)">
-                  <input style={inp} type="number" value={l.balloon||''} placeholder="0" onChange={e=>set('balloon',e.target.value?+e.target.value:'')}/>
+                  <MoneyInput value={l.balloon||''} onCommit={v => set('balloon',v?v:'')} style={inp} placeholder="0"/>
                   {l.balloon>0&&<div style={{fontSize:10,color:'var(--text-secondary)',marginTop:3}}>Est. repayment adjusts for balloon</div>}
                 </FieldGroup>
-                <FieldGroup label="Est. repayment override ($)"><input style={inp} type="number" value={l.estRepayment||''} placeholder="Auto-calculated" onChange={e=>set('estRepayment',e.target.value?+e.target.value:null)}/></FieldGroup>
-                <FieldGroup label="Monthly ongoing fee ($, optional)"><input style={inp} type="number" value={l.monthlyFee||''} placeholder="e.g. 15" onChange={e=>set('monthlyFee',e.target.value)}/></FieldGroup>
+                <FieldGroup label="Est. repayment override ($)"><MoneyInput value={l.estRepayment||''} onCommit={v => set('estRepayment',v?v:null)} style={inp} placeholder="Auto-calculated"/></FieldGroup>
+                <FieldGroup label="Monthly ongoing fee ($, optional)"><MoneyInput value={l.monthlyFee||''} onCommit={v => set('monthlyFee',v)} style={inp} placeholder="e.g. 15"/></FieldGroup>
                 <FieldGroup label="Asset description"><input style={inp} value={l.assetDesc||''} onChange={e=>set('assetDesc',e.target.value)}/></FieldGroup>
                 <FieldGroup label="Borrowing entity">
                   <select style={{...inp, appearance:'none', cursor:'pointer'}} value={l.borrowingEntity||''} onChange={e=>set('borrowingEntity',e.target.value)}>
@@ -681,8 +682,7 @@ export default function LoanAccount({ clients, updateClient }) {
             <PanelTitle>Extra repayment calculator</PanelTitle>
             <div style={{display:'grid',gridTemplateColumns:'1fr auto auto',gap:8,alignItems:'end',marginBottom:12}}>
               <FieldGroup label="Additional repayment amount ($)">
-                <input type="number" min="0" value={extraAmount||''} onChange={e=>setExtraAmount(+e.target.value||0)}
-                  placeholder="e.g. 500" style={{...inp,fontSize:13,padding:'7px 10px'}}/>
+                <MoneyInput value={extraAmount||''} onCommit={v => setExtraAmount(v||0)} min="0" placeholder="e.g. 500" style={{...inp,fontSize:13,padding:'7px 10px'}}/>
               </FieldGroup>
               <FieldGroup label="Frequency">
                 <select value={extraFreq} onChange={e=>setExtraFreq(e.target.value)} style={{...inp,fontSize:12,padding:'7px 10px'}}>

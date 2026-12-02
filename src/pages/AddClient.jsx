@@ -3,6 +3,7 @@ import { BANKS } from '../lib/data'
 import { getLoanTypes } from '../lib/settings'
 import { FieldGroup, SaveBtn, CancelBtn, DateInput } from '../components/UI'
 import { suggestNextConnNo, syncConnNoSeqFromSupabase, commitConnNoUsed } from '../lib/connectionSequence'
+import MoneyInput from '../components/MoneyInput'
 
 const blank = () => ({
   name: '', connNo: '', stream: 'Private Wealth',
@@ -142,8 +143,8 @@ export default function AddClient({ clients, onSave, onClose }) {
               <FieldGroup label="Rate (%)"><input style={inp} type="number" step="0.01" value={l.rate||''} onChange={e => { const ls=[...client.loans]; ls[i]={...ls[i],rate:+e.target.value}; set('loans',ls) }} /></FieldGroup>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8 }}>
-              <FieldGroup label="Loan limit ($)"><input style={inp} type="number" value={l.amount||''} onChange={e => { const ls=[...client.loans]; ls[i]={...ls[i],amount:+e.target.value}; set('loans',ls) }} /></FieldGroup>
-              <FieldGroup label="Current balance ($)"><input style={inp} type="number" value={l.balance||''} onChange={e => { const ls=[...client.loans]; ls[i]={...ls[i],balance:+e.target.value}; set('loans',ls) }} /></FieldGroup>
+              <FieldGroup label="Loan limit ($)"><MoneyInput value={l.amount||''} onCommit={v => { const ls=[...client.loans]; ls[i]={...ls[i],amount:v}; set('loans',ls) }} style={inp}/></FieldGroup>
+              <FieldGroup label="Current balance ($)"><MoneyInput value={l.balance||''} onCommit={v => { const ls=[...client.loans]; ls[i]={...ls[i],balance:v}; set('loans',ls) }} style={inp}/></FieldGroup>
               <FieldGroup label="Term (years)"><input style={inp} type="number" step="0.5" value={l.term||''} onChange={e => { const ls=[...client.loans]; ls[i]={...ls[i],term:+e.target.value}; set('loans',ls) }} /></FieldGroup>
               <FieldGroup label="Settlement date"><DateInput style={inp} value={l.settled} onChange={v => { const ls=[...client.loans]; ls[i]={...ls[i],settled:v}; set('loans',ls) }} /></FieldGroup>
             </div>

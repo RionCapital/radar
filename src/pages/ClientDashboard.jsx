@@ -9,6 +9,7 @@ import ReferrerPicker from '../components/ReferrerPicker'
 import NewOpportunityModal from '../components/NewOpportunityModal'
 import { downloadEmailNotePdf } from '../lib/emailNotePdf'
 import { facilityUtilized } from '../lib/mafFacilities'
+import MoneyInput from '../components/MoneyInput'
 
 const CONTACT_TYPES = ['Individual','Company','Trust','Partnership','Sole Trader']
 const CONTACT_TYPE_CODES = { Individual:'Ind', Company:'Co', Trust:'Tru', Partnership:'Par', 'Sole Trader':'Sol' }
@@ -143,14 +144,14 @@ function SecuritiesEdit({ draft, setDraft }) {
               }}/>
             </FieldGroup>
             <FieldGroup label="Last val. ($)">
-              <input style={{width:'100%'}} type="number" value={s.lastVal||''} onChange={e => {
-                const d = draft.map((x,j) => j===i ? {...x, lastVal:+e.target.value} : x)
+              <MoneyInput style={{width:'100%'}} value={s.lastVal} onCommit={v => {
+                const d = draft.map((x,j) => j===i ? {...x, lastVal: v} : x)
                 setDraft(d)
               }}/>
             </FieldGroup>
             <FieldGroup label="Est. value ($)">
-              <input style={{width:'100%'}} type="number" value={s.estVal||''} onChange={e => {
-                const d = draft.map((x,j) => j===i ? {...x, estVal:+e.target.value} : x)
+              <MoneyInput style={{width:'100%'}} value={s.estVal} onCommit={v => {
+                const d = draft.map((x,j) => j===i ? {...x, estVal: v} : x)
                 setDraft(d)
               }}/>
             </FieldGroup>
@@ -741,8 +742,8 @@ export default function ClientDashboard({ clients, updateClient }) {
                         </div>
                       )}
                     </td>
-                    <td style={tdStyle({textAlign:'right'})}><input type="number" value={ld.amount||''} onChange={e=>setLoanDraft({...loanDraft,amount:+e.target.value})} style={{width:80,fontSize:10,padding:'2px 4px',borderRadius:4,border:'0.5px solid var(--border)',background:'var(--bg)',textAlign:'right'}}/></td>
-                    <td style={tdStyle({textAlign:'right'})}><input type="number" value={ld.balance||''} onChange={e=>setLoanDraft({...loanDraft,balance:+e.target.value})} style={{width:80,fontSize:10,padding:'2px 4px',borderRadius:4,border:'0.5px solid var(--border)',background:'var(--bg)',textAlign:'right'}}/></td>
+                    <td style={tdStyle({textAlign:'right'})}><MoneyInput value={ld.amount} onCommit={v=>setLoanDraft({...loanDraft,amount:v})} style={{width:80,fontSize:10,padding:'2px 4px',borderRadius:4,border:'0.5px solid var(--border)',background:'var(--bg)',textAlign:'right'}}/></td>
+                    <td style={tdStyle({textAlign:'right'})}><MoneyInput value={ld.balance} onCommit={v=>setLoanDraft({...loanDraft,balance:v})} style={{width:80,fontSize:10,padding:'2px 4px',borderRadius:4,border:'0.5px solid var(--border)',background:'var(--bg)',textAlign:'right'}}/></td>
                     <td style={tdStyle({textAlign:'right'})}><input type="number" step="0.01" value={ld.rate||''} onChange={e=>setLoanDraft({...loanDraft,rate:+e.target.value})} style={{width:50,fontSize:10,padding:'2px 4px',borderRadius:4,border:'0.5px solid var(--border)',background:'var(--bg)',textAlign:'right'}}/></td>
                     <td style={tdStyle()}><select value={ld.rateType||'Var'} onChange={e=>setLoanDraft({...loanDraft,rateType:e.target.value})} style={{width:55,fontSize:10,padding:'2px 4px',borderRadius:4,border:'0.5px solid var(--border)',background:'var(--bg)'}}><option value="Var">Var</option><option value="Fix">Fix</option></select></td>
                     <td style={tdStyle()}><select value={ld.rpmt||'P&I'} onChange={e=>setLoanDraft({...loanDraft,rpmt:e.target.value})} style={{width:50,fontSize:10,padding:'2px 4px',borderRadius:4,border:'0.5px solid var(--border)',background:'var(--bg)'}}><option>P&I</option><option>IO</option></select></td>

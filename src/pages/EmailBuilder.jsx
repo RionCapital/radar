@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { calcRepayment } from '../lib/dateUtils'
 import { getClientBroker } from '../lib/settings'
 import { LOGO_DATA_URI, sendEmail, downloadEml, emailHeader, emailFooter } from '../lib/emailUtils'
+import MoneyInput from '../components/MoneyInput'
 
 const NAVY = '#3D4F6B'
 const PINK = '#EB99C2'
@@ -411,8 +412,7 @@ function AnnualReview({ client, onBack, logNote }) {
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   <div style={{ flex: 1 }}>
                     {label('CoreLogic value ($)')}
-                    <input type="number" style={inp} value={s.coreLogicVal || ''} placeholder={s.estVal || 'Enter value'}
-                      onChange={e => setSecValues(prev => prev.map((sv, j) => j === i ? { ...sv, coreLogicVal: +e.target.value } : sv))} />
+                    <MoneyInput value={s.coreLogicVal || ''} onCommit={v => setSecValues(prev => prev.map((sv, j) => j === i ? { ...sv, coreLogicVal: v } : sv))} style={inp} placeholder={s.estVal || 'Enter value'}/>
                   </div>
                   <div style={{ width: 90 }}>
                     {label('Type')}
