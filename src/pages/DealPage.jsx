@@ -65,6 +65,7 @@ function stageColorFor(id, index) {
 }
 
 const inp = { border:'1px solid #e8eaed', borderRadius:6, padding:'6px 10px', fontSize:12, width:'100%', boxSizing:'border-box', fontFamily:'inherit' }
+const gstLbl = { fontSize:10, fontWeight:500, color:'#7A8090', marginBottom:4, textTransform:'uppercase', letterSpacing:'0.05em' }
 
 function Field({ label, children }) {
   return (
@@ -1171,12 +1172,76 @@ const STRATEGY_COST_FIELDS = {
   'Refinance':    [['refinancePayout','Refinance / Payout Amount'],['legals','Discharge / Legal Fees'],['settlementAdj','Settlement Adjustments']],
 }
 
+// ─── GST on a commercial purchase ────────────────────────────────────────────
+// Commercial contracts are quoted plus GST, so the Purchase Price in the table
+// is the GST-exclusive figure and the GST sits beside it as its own funding
+// line. Keeping them apart matters for more than tidiness: a lender strikes
+// the LVR on the GST-exclusive value, so folding GST into the price would
+// quietly overstate what the deal can borrow.
+//
+// The GST is nearly always recoverable as an input tax credit on the next BAS,
+// which is precisely why it's a funding problem rather than a cost — the money
+// has to be found at settlement and comes back weeks or months later. That
+// gap is what a GST bridging facility exists to cover, so it's tracked as a
+// separate source of funds rather than lumped in with savings.
+export const GST_TREATMENTS = [
+  { id: 'taxable',      label: 'Taxable — 10% on the price', auto: true },
+  { id: 'goingConcern', label: 'Going concern — GST-free',   auto: false, zero: true },
+  { id: 'margin',       label: 'Margin scheme',              auto: false },
+  { id: 'inputTaxed',   label: 'Input taxed / not applicable', auto: false, zero: true },
+]
+export const GST_RATE = 0.10
+export const GST_FUNDING = [
+  { id: 'bridging', label: 'GST bridging facility' },
+  { id: 'ownFunds', label: "Client's own funds" },
+]
+
+// The base the 10% applies to: the purchase price, plus construction on a
+// build (both are taxable supplies), but never the duty or legals — those
+// aren't part of the supply being taxed.
+export function gstBase(strat, dealType) {
+  const n = v => Number(v) || 0
+  return dealType === 'Construction'
+    ? n(strat.purchasePrice) + n(strat.constructionCost)
+    : n(strat.purchasePrice)
+}
+
+export function calcGst(strat, dealType) {
+  const n = v => Number(v) || 0
+  const included = !!strat.gstIncluded
+  const treatment = strat.gstTreatment || 'taxable'
+  const spec = GST_TREATMENTS.find(t => t.id === treatment) || GST_TREATMENTS[0]
+  const base = gstBase(strat, dealType)
+  // 10% is computed for you; a margin-scheme figure can only come from the
+  // vendor's calculation, so it's typed in. An override always wins — the
+  // contract is the authority, not the arithmetic.
+  const estimate = spec.zero ? 0 : spec.auto ? base * GST_RATE : 0
+  const amount = included
+    ? (strat.gstAmount === '' || strat.gstAmount === undefined || strat.gstAmount === null
+        ? estimate : n(strat.gstAmount))
+    : 0
+  const funding = strat.gstFunding || 'bridging'
+  return {
+    included, treatment, treatmentLabel: spec.label, base, estimate, amount,
+    isZeroRated: !!spec.zero,
+    needsManualAmount: included && !spec.auto && !spec.zero,
+    funding,
+    // Bridged GST is a source of funds as well as a cost, so it nets out of
+    // the surplus — the client still has to carry it, but not out of their
+    // own equity. Paid from own funds it is a cost with no matching source,
+    // which is exactly the hole it punches in a settlement.
+    bridged: included && funding === 'bridging' ? amount : 0,
+    recoverable: included && !spec.zero && strat.gstRecoverable !== false,
+  }
+}
+
 function calcFunding(strat, dealType) {
   const n = v => Number(v) || 0
   const legals = strat.legals ?? 2500
   const settlementAdj = strat.settlementAdj ?? 1500
   const lmiIncluded = !!strat.lmiIncluded
   const lmi = lmiIncluded ? n(strat.lmi) : 0
+  const gst = calcGst(strat, dealType)
 
   const fields = STRATEGY_COST_FIELDS[dealType] || STRATEGY_COST_FIELDS['Purchase']
   const hasStampDuty = fields.some(([k])=>k==='stampDuty')
@@ -1191,7 +1256,7 @@ function calcFunding(strat, dealType) {
     if (key==='settlementAdj') return sum + n(settlementAdj)
     if (key==='stampDuty') return sum + n(stampDuty)
     return sum + n(strat[key])
-  }, 0) + lmi
+  }, 0) + lmi + gst.amount
 
   // LVR is calculated against the property's value, not its cost — for a
   // purchase those are the same figure, but Construction uses a distinct
@@ -1260,20 +1325,20 @@ function calcFunding(strat, dealType) {
   const netSaleProceeds = saleRows.reduce((sum, r) => sum + r.net, 0)
 
   const contributionsTotal = (strat.contributions||[]).reduce((sum,c)=>sum+n(c.amount),0)
-  const totalFundsAvailable = loanFromLender + n(strat.equity) + n(strat.savings) + contributionsTotal + netSaleProceeds
+  const totalFundsAvailable = loanFromLender + n(strat.equity) + n(strat.savings) + contributionsTotal + netSaleProceeds + gst.bridged
   const surplusDeficit = totalFundsAvailable - totalCosts
 
   // Optional secondary calc — only for Construction deals with the toggle on.
   let constructionCalc = null
   if (dealType === 'Construction' && strat.includeConstructionFunding) {
-    const additionalPurchaseCosts = n(legals) + n(stampDuty) + n(settlementAdj) + lmi
+    const additionalPurchaseCosts = n(legals) + n(stampDuty) + n(settlementAdj) + lmi + gst.amount
     const less20PercentLand = 0.2 * n(strat.purchasePrice)
     const constructionFundsAvailable = n(strat.constructionLoanPortionRequested) + netSaleProceeds + n(strat.savingsOffset) - less20PercentLand - additionalPurchaseCosts
     const constructionSurplusDeficit = constructionFundsAvailable - n(strat.fixedPriceContract)
     constructionCalc = { additionalPurchaseCosts, less20PercentLand, constructionFundsAvailable, constructionSurplusDeficit }
   }
 
-  return { fields, legals, settlementAdj, hasStampDuty, stampDuty, stampDutyEstimate, lmiIncluded, lmi, estimatedValue, lvrBase, totalCosts, loanFromLender, totalLVR, crossCollateralIncluded, crossCollateralValue, capitaliseLMI, showBaseLoan, baseLoan, baseLoanLVR, saleRows, saleFeesAmount, netSaleProceeds, totalFundsAvailable, surplusDeficit, constructionCalc }
+  return { fields, gst, legals, settlementAdj, hasStampDuty, stampDuty, stampDutyEstimate, lmiIncluded, lmi, estimatedValue, lvrBase, totalCosts, loanFromLender, totalLVR, crossCollateralIncluded, crossCollateralValue, capitaliseLMI, showBaseLoan, baseLoan, baseLoanLVR, saleRows, saleFeesAmount, netSaleProceeds, totalFundsAvailable, surplusDeficit, constructionCalc }
 }
 
 function mkSale() { return { id: `sale-${Date.now()}-${Math.random().toString(36).slice(2,6)}`, label: '', estSalePrice: '', feesPercent: '', existingLoanPayout: '' } }
@@ -1292,7 +1357,13 @@ function getSales(strat) {
   return [mkSale()]
 }
 
-function fmtM(v) { return v==='' || v===undefined || v===null || isNaN(v) ? '—' : `$${Math.round(Number(v)).toLocaleString()}` }
+// A deficit reads "-$30,110", not "$-30,110" — the sign belongs in front of
+// the amount, not between the dollar sign and the digits.
+function fmtM(v) {
+  if (v==='' || v===undefined || v===null || isNaN(v)) return '—'
+  const num = Math.round(Number(v))
+  return `${num < 0 ? '-' : ''}$${Math.abs(num).toLocaleString()}`
+}
 
 // A highlighted, non-editable summary row — used for the figures Cameron
 // wants visually called out (Total Costs, Loan From Lender, Total Funds
@@ -1892,6 +1963,18 @@ function StrategyTab({ deal, updateDeal }) {
 
                 {strat.lmiIncluded && <LiveRowCurrency label="LMI Est." value={strat.lmi} onCommit={v=>s('lmi', v)} />}
 
+                {/* GST sits beside the price rather than inside it: the
+                    contract is quoted plus GST, and the LVR is struck on the
+                    GST-exclusive figure. */}
+                {calc.gst.included && (
+                  calc.gst.isZeroRated
+                    ? <ComputedRow label={`GST — ${calc.gst.treatmentLabel}`} value="$0" tone="green" />
+                    : <LiveRowCurrency
+                        label={calc.gst.treatment === 'taxable' ? 'GST (10% of price)' : `GST — ${calc.gst.treatmentLabel}`}
+                        value={strat.gstAmount ?? (calc.gst.estimate || '')}
+                        onCommit={v=>s('gstAmount', v)} />
+                )}
+
                 {strat.includeCrossCollateral && (
                   <LiveRowCurrency label="Additional Security (Cross Collateral Equity)" value={strat.crossCollateralValue} onCommit={v=>s('crossCollateralValue', v)} highlight="green" />
                 )}
@@ -1913,6 +1996,10 @@ function StrategyTab({ deal, updateDeal }) {
                 <div style={{ marginTop:10, paddingTop:10, borderTop:'1px solid #e8eaed' }}>
                   <LiveRowCurrency label="Equity" value={strat.equity} onCommit={v=>s('equity', v)} />
                   <LiveRowCurrency label="Savings" value={strat.savings} onCommit={v=>s('savings', v)} />
+                  {calc.gst.bridged > 0 && (
+                    <ComputedRow label="GST Bridging Facility" value={fmtM(calc.gst.bridged)} tone="yellow"
+                      side={calc.gst.recoverable ? 'repaid from the BAS refund' : null} />
+                  )}
                   {strat.includeSaleProceeds && calc.saleRows.map((r, i) => (
                     <ComputedRow key={r.id} tone="yellow" value={fmtM(r.net)}
                       label={r.label
@@ -2026,6 +2113,59 @@ function StrategyTab({ deal, updateDeal }) {
                   {dealType === 'Construction' && (
                     <LiveRowCheckbox label="Include construction funding portion (drawdown vs. fixed price contract)" checked={strat.includeConstructionFunding} onChange={v=>s('includeConstructionFunding', v)} />
                   )}
+                  <LiveRowCheckbox label="Is GST payable on this transaction?" checked={strat.gstIncluded} onChange={v=>s('gstIncluded', v)} />
+                  {strat.gstIncluded && (
+                    <div style={{ marginTop:4, marginBottom:8, paddingLeft:2 }}>
+                      <div style={{ display:'flex', gap:10, flexWrap:'wrap', alignItems:'flex-end' }}>
+                        <div style={{ flex:'1 1 240px', minWidth:200 }}>
+                          <div style={gstLbl}>GST treatment</div>
+                          <select value={strat.gstTreatment || 'taxable'}
+                            onChange={e=>s('gstTreatment', e.target.value)} style={{ ...inp, width:'100%' }}>
+                            {GST_TREATMENTS.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+                          </select>
+                        </div>
+                        <div style={{ flex:'1 1 200px', minWidth:180 }}>
+                          <div style={gstLbl}>How is the GST funded?</div>
+                          <select value={strat.gstFunding || 'bridging'}
+                            onChange={e=>s('gstFunding', e.target.value)} style={{ ...inp, width:'100%' }}>
+                            {GST_FUNDING.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div style={{ fontSize:11, color:'#9ca3af', marginTop:8, lineHeight:1.6 }}>
+                        {calc.gst.isZeroRated
+                          ? <>No GST arises on this supply. The line is kept at $0 so the file records that the exemption was relied on rather than simply leaving it out.</>
+                          : <>
+                              {calc.gst.treatment === 'taxable'
+                                ? <>Calculated as 10% of {fmtM(calc.gst.base)}{dealType === 'Construction' ? ' (land + construction)' : ''} — <strong style={{color:'#2A3545'}}>{fmtM(calc.gst.estimate)}</strong>. Type over it if the contract says otherwise.</>
+                                : <>The margin-scheme amount comes from the vendor's calculation, so enter it on the GST row in the funding table.</>}
+                              {' '}
+                              {calc.gst.funding === 'bridging'
+                                ? <>It's counted as a cost and matched by a bridging facility, so it doesn't eat the surplus — but it still has to be drawn at settlement.</>
+                                : <>It's counted as a cost with no matching source, so it comes straight out of the client's funds and off the surplus.</>}
+                            </>}
+                      </div>
+
+                      {!calc.gst.isZeroRated && (
+                        <div style={{ marginTop:6 }}>
+                          <LiveRowCheckbox label="Recoverable as an input tax credit on the next BAS?"
+                            checked={strat.gstRecoverable !== false} onChange={v=>s('gstRecoverable', v)} />
+                          {strat.gstRecoverable === false && (
+                            <div style={{ fontSize:11, color:'#92600A', marginTop:2, lineHeight:1.55 }}>
+                              Not recoverable — the GST is a real cost of the deal, not a timing difference, and any bridging against it has to be repaid from somewhere else.
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <div style={{ fontSize:11, color:'#9ca3af', marginTop:6, lineHeight:1.55 }}>
+                        The LVR is struck on the GST-exclusive price. Lenders don't lend against GST, which is why it sits
+                        beside the purchase price here rather than inside it.
+                      </div>
+                    </div>
+                  )}
+
                   <LiveRowCheckbox label="Include Cross Collateralised Security?" checked={strat.includeCrossCollateral} onChange={v=>s('includeCrossCollateral', v)} />
                   {strat.includeCrossCollateral && (
                     <div style={{ fontSize:11, color:'#9ca3af', marginTop:2 }}>Adds an "Additional Security" value into the Total LVR calculation only — it doesn't change Total Costs or Surplus/(Deficit).</div>

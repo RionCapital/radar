@@ -9,8 +9,9 @@ import React, { useLayoutEffect, useRef, useState } from 'react'
 //
 //   · THE CARET. Inserting a comma moves every character after it along, so
 //     naively re-rendering drops the caret to the end and you can't edit the
-//     middle of a number. The caret is restored by counting DIGITS either
-//     side of it rather than characters, which is comma-position independent.
+//     middle of a number. The caret is restored by counting characters that
+//     AREN'T the separator, which is comma-position independent — counting
+//     digits alone loses the decimal point, and "1000.6" became "10,006.".
 //   · THE HALF-TYPED NUMBER. While the field has focus it keeps its own draft
 //     string, so "1000." survives long enough for the "5" to be typed. A
 //     controlled numeric value would round-trip through Number() and throw
@@ -56,9 +57,6 @@ export function commitValue(s) {
 }
 
 // The caret is measured in characters that AREN'T the separator we insert.
-// Counting digits alone loses the decimal point: after typing "1000." the
-// caret would be restored before the dot, and the next digit would land in
-// the wrong place — "1000.6" became "10,006.".
 const sigLen = s => String(s).replace(/,/g, '').length
 
 export default function MoneyInput({
@@ -77,8 +75,7 @@ export default function MoneyInput({
     ? draft
     : (value === '' || value === null || value === undefined ? '' : formatNumeric(String(value)))
 
-  // Put the caret back where the person had it, measured in digits rather
-  // than characters so an inserted comma doesn't shift it.
+  // Put the caret back where the person had it.
   useLayoutEffect(() => {
     const want = caretRef.current
     if (want === null || want === undefined || !ref.current) return
@@ -91,8 +88,6 @@ export default function MoneyInput({
       if (text[i] !== ',') seen++
       i++
     }
-    // Sit after any comma the caret has just landed on, so the next keystroke
-    // reads as the person intends.
     try { el.setSelectionRange(i, i) } catch {}
   })
 
