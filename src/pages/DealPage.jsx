@@ -1087,14 +1087,21 @@ function calcStampDuty(state, price) {
   if (!p) return 0
   const r = v => Math.round(v)
   switch (state) {
+    // Revenue NSW general transfer duty, 2026/27 thresholds (checked against
+    // revenue.nsw.gov.au, page last updated 06 Oct 2026). The thresholds are
+    // indexed most years, so this needs a look each July.
+    //
+    // Premium property duty ($194,137 + $7 per $100 above $3,870,000) is NOT
+    // applied here: it is residential-only, and these funding tables are
+    // mostly commercial. On a residential file above that value, type the
+    // duty over the estimate.
     case 'NSW':
-      if (p<=16000) return r(p*0.0125)
-      if (p<=35000) return r(200+(p-16000)*0.015)
-      if (p<=93000) return r(485+(p-35000)*0.0175)
-      if (p<=351000) return r(1500+(p-93000)*0.035)
-      if (p<=1168000) return r(10530+(p-351000)*0.045)
-      if (p<=3504000) return r(47295+(p-1168000)*0.055)
-      return r(175745+(p-3504000)*0.07)
+      if (p<=18000) return Math.max(20, r(p*0.0125))
+      if (p<=38000) return r(225+(p-18000)*0.015)
+      if (p<=103000) return r(525+(p-38000)*0.0175)
+      if (p<=387000) return r(1662+(p-103000)*0.035)
+      if (p<=1290000) return r(11602+(p-387000)*0.045)
+      return r(52237+(p-1290000)*0.055)
     case 'VIC':
       if (p<=25000) return r(p*0.014)
       if (p<=130000) return r(350+(p-25000)*0.024)
@@ -1165,6 +1172,10 @@ function employmentLengthLabel(rec) {
   const months = Math.round(y * 12)
   return months < 24 ? `${months} months` : `${y.toFixed(1)} years`
 }
+
+// The rows that make up what is being bought, as opposed to the costs of
+// buying it. GST and the GST-inclusive subtotal slot in directly after these.
+const PRICE_KEYS = ['purchasePrice', 'constructionCost', 'refinancePayout']
 
 const STRATEGY_COST_FIELDS = {
   'Purchase':     [['purchasePrice','Purchase Price'],['legals','Legals'],['stampDuty','Stamp Duty (OSR est.)'],['settlementAdj','Settlement Adjustments']],
@@ -1248,8 +1259,26 @@ function calcFunding(strat, dealType) {
   // Auto-calculated from the state's duty scale and the purchase price —
   // shown as the actual Stamp Duty figure until the person types over it,
   // same "default until touched" pattern as Legals/Settlement Adjustments.
-  const stampDutyEstimate = hasStampDuty ? calcStampDuty(strat.state||'NSW', strat.purchasePrice) : 0
+  // Duty is struck on the GST-INCLUSIVE consideration — the price the
+  // contract actually changes hands for. The LVR is struck on the
+  // GST-exclusive figure further down, because a lender won't lend against
+  // the GST. The two bases are different on purpose.
+  //
+  // On a construction deal the duty is on the land, not the build, so only
+  // the GST attributable to the land is added. Pro-rata rather than the
+  // whole GST, which would put duty on the construction GST as well.
+  const dutyGstShare = (gst.amount && gst.base)
+    ? gst.amount * (n(strat.purchasePrice) / gst.base)
+    : 0
+  const dutyBase = n(strat.purchasePrice) + dutyGstShare
+  const stampDutyEstimate = hasStampDuty ? calcStampDuty(strat.state||'NSW', dutyBase) : 0
   const stampDuty = strat.stampDuty ?? stampDutyEstimate
+
+  // The purchase price and the GST on it, shown as its own line because
+  // that is the figure duty is calculated on. It is a SUBTOTAL of rows
+  // already in the table, so it must never be added into Total Costs —
+  // doing that counts the purchase twice.
+  const gstInclusiveTotal = gst.base + gst.amount
 
   const totalCosts = fields.reduce((sum,[key]) => {
     if (key==='legals') return sum + n(legals)
@@ -1338,7 +1367,7 @@ function calcFunding(strat, dealType) {
     constructionCalc = { additionalPurchaseCosts, less20PercentLand, constructionFundsAvailable, constructionSurplusDeficit }
   }
 
-  return { fields, gst, legals, settlementAdj, hasStampDuty, stampDuty, stampDutyEstimate, lmiIncluded, lmi, estimatedValue, lvrBase, totalCosts, loanFromLender, totalLVR, crossCollateralIncluded, crossCollateralValue, capitaliseLMI, showBaseLoan, baseLoan, baseLoanLVR, saleRows, saleFeesAmount, netSaleProceeds, totalFundsAvailable, surplusDeficit, constructionCalc }
+  return { fields, gst, gstInclusiveTotal, dutyBase, dutyGstShare, legals, settlementAdj, hasStampDuty, stampDuty, stampDutyEstimate, lmiIncluded, lmi, estimatedValue, lvrBase, totalCosts, loanFromLender, totalLVR, crossCollateralIncluded, crossCollateralValue, capitaliseLMI, showBaseLoan, baseLoan, baseLoanLVR, saleRows, saleFeesAmount, netSaleProceeds, totalFundsAvailable, surplusDeficit, constructionCalc }
 }
 
 function mkSale() { return { id: `sale-${Date.now()}-${Math.random().toString(36).slice(2,6)}`, label: '', estSalePrice: '', feesPercent: '', existingLoanPayout: '' } }
@@ -1930,9 +1959,28 @@ function StrategyTab({ deal, updateDeal }) {
           {subTab === 'funding' && !isDevelopment && (
             <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16 }}>
               <TabCard title={fundingTableTitle}>
-                {calc.fields.filter(([k])=>k!=='stampDuty').map(([key,label]) => {
+                {/* The price rows come first, then GST and the
+                    GST-inclusive subtotal, then the remaining costs — so the
+                    figure duty is calculated on sits directly above it. */}
+                {calc.fields.filter(([k])=>k!=='stampDuty' && PRICE_KEYS.includes(k)).map(([key,label]) => (
+                  <LiveRowCurrency key={key} label={label} value={strat[key]} onCommit={v=>s(key, v)} pink={key==='purchasePrice'} />
+                ))}
+
+                {calc.gst.included && (
+                  calc.gst.isZeroRated
+                    ? <ComputedRow label={`GST — ${calc.gst.treatmentLabel}`} value="$0" tone="green" />
+                    : <LiveRowCurrency
+                        label={calc.gst.treatment === 'taxable' ? 'GST (10% of price)' : `GST — ${calc.gst.treatmentLabel}`}
+                        value={strat.gstAmount ?? (calc.gst.estimate || '')}
+                        onCommit={v=>s('gstAmount', v)} />
+                )}
+                {calc.gst.included && !calc.gst.isZeroRated && (
+                  <ComputedRow label="Total Inclusive of GST" value={fmtM(calc.gstInclusiveTotal)} tone="navy" />
+                )}
+
+                {calc.fields.filter(([k])=>k!=='stampDuty' && !PRICE_KEYS.includes(k)).map(([key,label]) => {
                   const val = key==='legals' ? calc.legals : key==='settlementAdj' ? calc.settlementAdj : strat[key]
-                  return <LiveRowCurrency key={key} label={label} value={val} onCommit={v=>s(key, v)} pink={key==='purchasePrice'} />
+                  return <LiveRowCurrency key={key} label={label} value={val} onCommit={v=>s(key, v)} />
                 })}
                 {dealType === 'Construction' && (
                   <ComputedRow label={baseValueLabel} value={fmtM(calc.estimatedValue)} tone="navy" />
@@ -1963,17 +2011,6 @@ function StrategyTab({ deal, updateDeal }) {
 
                 {strat.lmiIncluded && <LiveRowCurrency label="LMI Est." value={strat.lmi} onCommit={v=>s('lmi', v)} />}
 
-                {/* GST sits beside the price rather than inside it: the
-                    contract is quoted plus GST, and the LVR is struck on the
-                    GST-exclusive figure. */}
-                {calc.gst.included && (
-                  calc.gst.isZeroRated
-                    ? <ComputedRow label={`GST — ${calc.gst.treatmentLabel}`} value="$0" tone="green" />
-                    : <LiveRowCurrency
-                        label={calc.gst.treatment === 'taxable' ? 'GST (10% of price)' : `GST — ${calc.gst.treatmentLabel}`}
-                        value={strat.gstAmount ?? (calc.gst.estimate || '')}
-                        onCommit={v=>s('gstAmount', v)} />
-                )}
 
                 {strat.includeCrossCollateral && (
                   <LiveRowCurrency label="Additional Security (Cross Collateral Equity)" value={strat.crossCollateralValue} onCommit={v=>s('crossCollateralValue', v)} highlight="green" />
