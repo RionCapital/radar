@@ -18,7 +18,8 @@ import { HEM_EXPENSE_TYPES, NON_HEM_EXPENSE_TYPES, RENT_EXPENSE_TYPES, isHemExpe
 import { assessServicing, resolvePolicy } from '../lib/servicing'
 import { getServicingPolicy } from '../lib/settings'
 import { calcDevFunding, devValue, DEV_DEFAULTS, GST_METHODS, DEV_CONTRIBUTION_TYPES, copyDevFundingReport, downloadDevFundingReportDoc } from '../lib/developmentFunding'
-import { newSplit, newGroup, newScenario, normalizeScenario, rowRepayment, groupTotals, findRecommendedGroups, toggleRecommendation, isRecommended, pruneRecommendation, recommendationColumns, recommendationTotals, recommendedLenderLabel } from '../lib/comparisonUtils'
+import { newSplit, newGroup, newScenario, normalizeScenario, rowRepayment, groupTotals,
+  newIncumbent, incumbentOf, incumbentPriced, compareToIncumbent, fmtRateDelta, fmtMoneyDelta, findRecommendedGroups, toggleRecommendation, isRecommended, pruneRecommendation, recommendationColumns, recommendationTotals, recommendedLenderLabel } from '../lib/comparisonUtils'
 
 // Category list and per-category Transaction Type options, per Cameron's
 // working spreadsheet (Category drives which Transaction Types are valid).
@@ -1902,6 +1903,12 @@ function StrategyTab({ deal, updateDeal }) {
 
   const addScenario = () => commitScenarios([...scenarios, newScenario()])
   const updScenario = (i, patch) => commitScenarios(scenarios.map((sc,idx)=> idx===i ? {...sc,...patch} : sc))
+  const updIncumbent = (i, patch) => commitScenarios(scenarios.map((sc,idx)=>
+    idx===i ? { ...sc, incumbent: { ...(sc.incumbent || newIncumbent()), ...patch } } : sc))
+  const toggleIncumbent = (i, on) => commitScenarios(scenarios.map((sc,idx)=>
+    // Switching it off keeps whatever was typed, so ticking it back on
+    // doesn't mean re-entering the client's current loan.
+    idx===i ? { ...sc, incumbent: { ...(sc.incumbent || newIncumbent()), enabled: on } } : sc))
   const rmScenario = (i) => commitScenariosAndPrune(scenarios.filter((_,idx)=>idx!==i))
   const addGroup = (i) => updScenario(i, { groups: [...scenarios[i].groups, newGroup()] })
   const updGroup = (i, gi, patch) => updScenario(i, { groups: scenarios[i].groups.map((g,idx)=> idx===gi ? {...g,...patch} : g) })
@@ -2290,7 +2297,12 @@ function StrategyTab({ deal, updateDeal }) {
                   <div key={sc.id||i} style={{ marginBottom:20, paddingBottom:16, borderBottom: i<scenarios.length-1 ? '1px solid #e8eaed' : 'none' }}>
                     <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:8 }}>
                       <LiveText value={sc.label} onCommit={v=>updScenario(i,{label:v})} placeholder="Comparison name (e.g. Pepper Money, or Split Structure A)" />
-                      <div style={{ display:'flex', gap:6, marginLeft:10 }}>
+                      <div style={{ display:'flex', gap:6, marginLeft:10, alignItems:'center' }}>
+                        <label style={{ display:'flex', alignItems:'center', gap:5, fontSize:11, color:'#7A8090', whiteSpace:'nowrap', cursor:'pointer' }}
+                          title="Put the client's current loan at the top of this table, and show what changes against it">
+                          <input type="checkbox" checked={!!incumbentOf(sc)} onChange={e=>toggleIncumbent(i, e.target.checked)} />
+                          Include incumbent
+                        </label>
                         <button onClick={()=>addGroup(i)} style={addBtnStyle}>+ Add row</button>
                         <button onClick={()=>rmScenario(i)} style={rmBtnStyle}>Remove table</button>
                       </div>
@@ -2306,6 +2318,43 @@ function StrategyTab({ deal, updateDeal }) {
                           </tr>
                         </thead>
                         <tbody>
+                          {(() => {
+                            // The incumbent sits in the same columns as every
+                            // option below it — that is the whole point of
+                            // putting it in this table rather than beside it.
+                            const inc = incumbentOf(sc)
+                            if (!inc) return null
+                            const incRepay = rowRepayment(inc)
+                            const incTd = { ...tdStyle, background:'#FFF7ED', borderBottom:'1px solid #FDBA74' }
+                            return (
+                              <tr>
+                                <td style={incTd}>
+                                  <div style={{ display:'flex', alignItems:'center', gap:5 }}>
+                                    <span style={{ fontSize:8.5, fontWeight:700, letterSpacing:'0.05em', textTransform:'uppercase', color:'#9A3412', background:'#FFEDD5', border:'1px solid #FDBA74', borderRadius:8, padding:'1px 5px', whiteSpace:'nowrap' }}>Now</span>
+                                    <LiveText small value={inc.lender} onCommit={v=>updIncumbent(i,{lender:v})} placeholder="Current lender" list="comparison-lender-suggestions" />
+                                  </div>
+                                </td>
+                                <td style={incTd}><LiveText small value={inc.property} onCommit={v=>updIncumbent(i,{property:v})} placeholder="TBC" /></td>
+                                <td style={incTd}><LiveText small value={inc.purpose} onCommit={v=>updIncumbent(i,{purpose:v})} placeholder="OO / Inv" /></td>
+                                <td style={incTd}><LiveSelect small value={inc.type} onCommit={v=>updIncumbent(i,{type:v})} options={['P&I','IO']} allowBlank={false} /></td>
+                                <td style={incTd}><LiveNumber small value={inc.term} onCommit={v=>updIncumbent(i,{term:v})} /></td>
+                                <td style={incTd}>
+                                  <div style={{ display:'flex', alignItems:'center', gap:4 }}>
+                                    <LiveNumber small value={inc.totalTerm} onCommit={v=>updIncumbent(i,{totalTerm:v})} placeholder={inc.type==='IO' ? 'e.g. 30' : 'n/a'} />
+                                    <span style={{ fontSize:10, color:'#7A8090', whiteSpace:'nowrap' }}>Years</span>
+                                  </div>
+                                </td>
+                                <td style={incTd}><LiveNumber small value={inc.baseLoan} onCommit={v=>updIncumbent(i,{baseLoan:v})} /></td>
+                                {strat.showLMI && <td style={incTd}><LiveNumber small value={inc.lmi} onCommit={v=>updIncumbent(i,{lmi:v})} /></td>}
+                                <td style={incTd}><LiveNumber small value={inc.rate} onCommit={v=>updIncumbent(i,{rate:v})} step="0.01" /></td>
+                                <td style={{ ...incTd, fontWeight:700 }}>{incRepay ? `$${Math.round(incRepay).toLocaleString()}` : '—'}</td>
+                                <td style={incTd}></td>
+                                <td style={incTd}>
+                                  <button onClick={()=>toggleIncumbent(i,false)} style={rmBtnStyle} title="Remove the incumbent from this table">✕</button>
+                                </td>
+                              </tr>
+                            )
+                          })()}
                           {sc.groups.length === 0 && (
                             <tr><td colSpan={cols.length} style={{ padding:'12px 8px', fontSize:11, color:'#9ca3af', textAlign:'center' }}>No rows yet</td></tr>
                           )}
@@ -2313,6 +2362,16 @@ function StrategyTab({ deal, updateDeal }) {
                             const checked = isRecommended(rec, sc.id, g.id)
                             const totals = groupTotals(g)
                             const multi = g.splits.length > 1
+                            // Compared on the lender's WHOLE position — weighted
+                            // rate and total repayment across its splits — not
+                            // split by split. A client refinancing one loan into
+                            // two facilities cares what the pair costs, and
+                            // comparing one tranche against the whole incumbent
+                            // would read as a saving that isn't there.
+                            const cmp = compareToIncumbent(sc, { rate: totals.weightedRate, repayment: totals.totalRepayment })
+                            const deltaCell = (text, better) => (
+                              <div style={{ fontSize:9.5, fontWeight:700, marginTop:2, color: better ? '#166534' : '#b91c1c', whiteSpace:'nowrap' }}>{text}</div>
+                            )
                             const rowBg = checked ? '#fdf0f6' : (gi%2 ? '#fafafa' : '#fff')
                             return (
                               <React.Fragment key={g.id||gi}>
@@ -2339,8 +2398,14 @@ function StrategyTab({ deal, updateDeal }) {
                                       </td>
                                       <td style={tdStyle}><LiveNumber small value={sp.baseLoan} onCommit={v=>updSplit(i,gi,si,'baseLoan',v)} /></td>
                                       {strat.showLMI && <td style={tdStyle}><LiveNumber small value={sp.lmi} onCommit={v=>updSplit(i,gi,si,'lmi',v)} /></td>}
-                                      <td style={tdStyle}><LiveNumber small value={sp.rate} onCommit={v=>updSplit(i,gi,si,'rate',v)} step="0.01" /></td>
-                                      <td style={tdStyle}>{repay ? `$${Math.round(repay).toLocaleString()}` : '—'}</td>
+                                      <td style={tdStyle}>
+                                        <LiveNumber small value={sp.rate} onCommit={v=>updSplit(i,gi,si,'rate',v)} step="0.01" />
+                                        {!multi && cmp && cmp.hasRate && deltaCell(fmtRateDelta(cmp.rateDelta), cmp.rateBetter)}
+                                      </td>
+                                      <td style={tdStyle}>
+                                        {repay ? `$${Math.round(repay).toLocaleString()}` : '—'}
+                                        {!multi && cmp && cmp.hasRepayment && deltaCell(`${fmtMoneyDelta(cmp.repaymentDelta)}/mo`, cmp.repaymentBetter)}
+                                      </td>
                                       <td style={tdStyle}><input type="checkbox" checked={!!checked} onChange={()=>setRecommendation(sc.id, g.id)} title="Recommend this lender for this table — you can recommend one lender from each comparison table" /></td>
                                       <td style={tdStyle}>
                                         <div style={{ display:'flex', gap:4 }}>
@@ -2363,8 +2428,14 @@ function StrategyTab({ deal, updateDeal }) {
                                     <td style={tdStyle}></td>
                                     <td style={{ ...tdStyle, fontWeight:700 }}>{fmtM(totals.totalBaseLoan)}</td>
                                     {strat.showLMI && <td style={tdStyle}></td>}
-                                    <td style={{ ...tdStyle, fontWeight:700 }}>{totals.weightedRate ? `${totals.weightedRate.toFixed(2)}% avg` : '—'}</td>
-                                    <td style={{ ...tdStyle, fontWeight:700 }}>{totals.totalRepayment ? `$${Math.round(totals.totalRepayment).toLocaleString()}` : '—'}</td>
+                                    <td style={{ ...tdStyle, fontWeight:700 }}>
+                                      {totals.weightedRate ? `${totals.weightedRate.toFixed(2)}% avg` : '—'}
+                                      {cmp && cmp.hasRate && deltaCell(fmtRateDelta(cmp.rateDelta), cmp.rateBetter)}
+                                    </td>
+                                    <td style={{ ...tdStyle, fontWeight:700 }}>
+                                      {totals.totalRepayment ? `$${Math.round(totals.totalRepayment).toLocaleString()}` : '—'}
+                                      {cmp && cmp.hasRepayment && deltaCell(`${fmtMoneyDelta(cmp.repaymentDelta)}/mo`, cmp.repaymentBetter)}
+                                    </td>
                                     <td style={tdStyle}></td>
                                     <td style={tdStyle}><button onClick={()=>rmGroup(i,gi)} style={rmBtnStyle}>Remove lender</button></td>
                                   </tr>

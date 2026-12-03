@@ -21,11 +21,78 @@ export function newScenario() {
   return { id: Date.now(), label:'', groups:[newGroup()] }
 }
 
+// ─── The incumbent ───────────────────────────────────────────────────────────
+// What the client is on now, sitting at the top of the table in the same
+// columns as every option below it. Without it a comparison says what the
+// alternatives cost but not whether any of them is an improvement, which is
+// the only question the client is actually asking.
+//
+// It deliberately reuses the SPLIT shape — property/purpose/type/term/
+// baseLoan/lmi/rate — so rowRepayment() prices it with the identical formula
+// used for every other row. A separate shape would be one refactor away from
+// the incumbent and the options being priced differently, which would make
+// the whole comparison a lie.
+export function newIncumbent() {
+  return { enabled:true, lender:'', property:'', purpose:'OO', type:'P&I', term:30, totalTerm:'', baseLoan:'', lmi:'', rate:'' }
+}
+
+// On a table that has never had one, or has it switched off. Anything that
+// reads the incumbent goes through here so "off" and "missing" behave alike.
+export function incumbentOf(sc) {
+  const inc = sc && sc.incumbent
+  if (!inc || !inc.enabled) return null
+  return inc
+}
+
+// An incumbent with no rate or no loan can't be compared against — showing
+// deltas off a half-filled row would invent a saving. Priced only when both
+// are there.
+export function incumbentPriced(sc) {
+  const inc = incumbentOf(sc)
+  if (!inc) return null
+  const n = v => Number(v)||0
+  if (!n(inc.rate) || !n(inc.baseLoan)) return null
+  return { ...inc, repayment: rowRepayment(inc), rateNum: n(inc.rate), baseLoanNum: n(inc.baseLoan) }
+}
+
+// What changes if the client moves. Negative is an improvement, which is why
+// `better` is computed here rather than left to each caller to get the sign
+// right — a green number that means a worse outcome is the kind of mistake
+// that only shows up in front of a client.
+export function compareToIncumbent(sc, { rate, repayment }) {
+  const inc = incumbentPriced(sc)
+  if (!inc) return null
+  const n = v => Number(v)||0
+  const rateDelta = n(rate) - inc.rateNum
+  const repaymentDelta = n(repayment) - inc.repayment
+  return {
+    rateDelta, repaymentDelta,
+    annualDelta: repaymentDelta * 12,
+    rateBetter: rateDelta < 0,
+    repaymentBetter: repaymentDelta < 0,
+    hasRate: !!n(rate),
+    hasRepayment: !!n(repayment),
+  }
+}
+
+// "-0.36%" / "+0.11%", with a real minus sign rather than a hyphen.
+export function fmtRateDelta(d) {
+  if (!isFinite(d) || Math.abs(d) < 0.005) return 'same rate'
+  return `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}%`
+}
+export function fmtMoneyDelta(d) {
+  const r = Math.round(d)
+  if (!isFinite(r) || r === 0) return 'no change'
+  return `${r < 0 ? '−' : '+'}$${Math.abs(r).toLocaleString()}`
+}
+
 // Reads a comparison table saved before splits existed — a flat `rows`
 // array where the "Property" column was actually being used to hold the
 // lender's name (there was no separate Lender field). Returns the scenario
 // unchanged once it's already in the current { groups: [...] } shape.
 export function normalizeScenario(sc) {
+  // An incumbent saved before this existed simply isn't there; incumbentOf()
+  // treats missing and switched-off the same, so nothing needs backfilling.
   if (sc.groups) return sc
   const rows = sc.rows || []
   return {
@@ -177,8 +244,32 @@ export function buildComparisonTableHtml(scenarios, opts = {}) {
   const cols = ['Lender','Property','Purpose','Type','Term','Total Loan Term','Base Loan', ...(showLMI ? ['LMI'] : []), 'Rate','Repayment']
   return scenarios.map(sc => {
     const rows = []
+    // The incumbent leads the table, in the same columns, so the client reads
+    // the comparison against what they are on today rather than in isolation.
+    const inc = incumbentOf(sc)
+    if (inc) {
+      const incRepay = rowRepayment(inc)
+      const incCells = [
+        `<span style="font-size:8pt;font-weight:700;color:#9A3412">NOW</span> ${esc(inc.lender || 'Current lender')}`,
+        esc(inc.property || 'TBC'),
+        esc(inc.purpose || '—'),
+        esc(inc.type || '—'),
+        inc.term ? `${inc.term} Years` : '—',
+        inc.totalTerm ? `${inc.totalTerm} Years` : (inc.type==='IO' ? '—' : 'n/a'),
+        inc.baseLoan ? fmtM(inc.baseLoan) : '—',
+        ...(showLMI ? [inc.lmi ? fmtM(inc.lmi) : '—'] : []),
+        inc.rate ? `${Number(inc.rate).toFixed(2)}%` : '—',
+        incRepay ? `$${Math.round(incRepay).toLocaleString()}` : '—',
+      ]
+      rows.push(`<tr style="background:#FFF7ED">${incCells.map(c => `<td style="${TD}font-weight:700">${c}</td>`).join('')}</tr>`)
+    }
+    const deltaHtml = (text, better) =>
+      `<div style="font-size:8pt;font-weight:700;margin-top:2px;color:${better ? '#166534' : '#b91c1c'}">${esc(text)}</div>`
+
     sc.groups.forEach(g => {
       const multi = (g.splits||[]).length > 1
+      const gTotals = groupTotals(g)
+      const cmp = compareToIncumbent(sc, { rate: gTotals.weightedRate, repayment: gTotals.totalRepayment })
       g.splits.forEach(sp => {
         const repay = rowRepayment(sp)
         const cells = [
@@ -190,20 +281,23 @@ export function buildComparisonTableHtml(scenarios, opts = {}) {
           g.totalTerm ? `${g.totalTerm} Years` : (sp.type==='IO' ? '—' : 'n/a'),
           sp.baseLoan ? fmtM(sp.baseLoan) : '—',
           ...(showLMI ? [sp.lmi ? fmtM(sp.lmi) : '—'] : []),
-          sp.rate ? `${Number(sp.rate).toFixed(2)}%` : '—',
-          repay ? `$${Math.round(repay).toLocaleString()}` : '—',
+          (sp.rate ? `${Number(sp.rate).toFixed(2)}%` : '—')
+            + (!multi && cmp && cmp.hasRate ? deltaHtml(fmtRateDelta(cmp.rateDelta), cmp.rateBetter) : ''),
+          (repay ? `$${Math.round(repay).toLocaleString()}` : '—')
+            + (!multi && cmp && cmp.hasRepayment ? deltaHtml(`${fmtMoneyDelta(cmp.repaymentDelta)}/mo`, cmp.repaymentBetter) : ''),
         ]
         rows.push(`<tr>${cells.map(c => `<td style="${TD}">${c}</td>`).join('')}</tr>`)
+
       })
       if (multi) {
-        const totals = groupTotals(g)
+        const totals = gTotals
         const subCells = [
           `<td style="${TD}font-weight:700" colspan="5">Subtotal — ${esc(g.lender || 'Untitled lender')}</td>`,
           `<td style="${TD}"></td>`,
           `<td style="${TD}font-weight:700">${fmtM(totals.totalBaseLoan)}</td>`,
           ...(showLMI ? [`<td style="${TD}"></td>`] : []),
-          `<td style="${TD}font-weight:700">${totals.weightedRate ? `${totals.weightedRate.toFixed(2)}% avg` : '—'}</td>`,
-          `<td style="${TD}font-weight:700">${totals.totalRepayment ? `$${Math.round(totals.totalRepayment).toLocaleString()}` : '—'}</td>`,
+          `<td style="${TD}font-weight:700">${totals.weightedRate ? `${totals.weightedRate.toFixed(2)}% avg` : '—'}${cmp && cmp.hasRate ? deltaHtml(fmtRateDelta(cmp.rateDelta), cmp.rateBetter) : ''}</td>`,
+          `<td style="${TD}font-weight:700">${totals.totalRepayment ? `$${Math.round(totals.totalRepayment).toLocaleString()}` : '—'}${cmp && cmp.hasRepayment ? deltaHtml(`${fmtMoneyDelta(cmp.repaymentDelta)}/mo`, cmp.repaymentBetter) : ''}</td>`,
         ]
         rows.push(`<tr style="background:#eef2f6">${subCells.join('')}</tr>`)
       }
