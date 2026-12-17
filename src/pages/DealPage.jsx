@@ -1882,7 +1882,10 @@ function StrategyTab({ deal, updateDeal }) {
   const addEquityTable = () => s('equityTables', [...equityTables, { id: Date.now(), label:'', rows:[] }])
   const updEquityTable = (i, patch) => s('equityTables', equityTables.map((t,idx)=> idx===i ? {...t,...patch} : t))
   const rmEquityTable = (i) => s('equityTables', equityTables.filter((_,idx)=>idx!==i))
-  const addEquityRow = (i) => updEquityTable(i, { rows: [...(equityTables[i].rows||[]), { property:'', lender:'', lvr:'', valuation:'', debt:'' }] })
+  const addEquityRow = (i) => updEquityTable(i, { rows: [...(equityTables[i].rows||[]), { property:'', lender:'', lvr:'', valuation:'', debt:'', newDebt:'' }] })
+  // Switching new debt off keeps whatever was typed, so toggling it while
+  // you work doesn't throw away the cash-out figures.
+  const toggleEquityNewDebt = (i, on) => updEquityTable(i, { includeNewDebt: on })
   const updEquityRow = (i, ri, k, v) => updEquityTable(i, { rows: equityTables[i].rows.map((r,idx)=> idx===ri ? {...r,[k]:v} : r) })
   const rmEquityRow = (i, ri) => updEquityTable(i, { rows: equityTables[i].rows.filter((_,idx)=>idx!==ri) })
 
@@ -2227,32 +2230,77 @@ function StrategyTab({ deal, updateDeal }) {
                 <div key={et.id||i} style={{ marginBottom:18, paddingBottom:14, borderBottom: i<equityTables.length-1 ? '1px solid #e8eaed' : 'none' }}>
                   <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:8 }}>
                     <LiveText value={et.label} onCommit={v=>updEquityTable(i,{label:v})} placeholder="e.g. Personal, ABC Pty Ltd, Family Trust" />
-                    <div style={{ display:'flex', gap:6, marginLeft:10 }}>
+                    <div style={{ display:'flex', gap:6, marginLeft:10, alignItems:'center' }}>
+                      <label style={{ display:'flex', alignItems:'center', gap:5, fontSize:11, color:'#7A8090', whiteSpace:'nowrap', cursor:'pointer' }}
+                        title="Add a New Debt column — a cash-out or loan increase — and show the LVR and equity that leaves">
+                        <input type="checkbox" checked={!!et.includeNewDebt} onChange={e=>toggleEquityNewDebt(i, e.target.checked)} />
+                        Include new debt
+                      </label>
                       <button onClick={()=>addEquityRow(i)} style={addBtnStyle}>+ Add property</button>
                       <button onClick={()=>rmEquityTable(i)} style={rmBtnStyle}>Remove table</button>
                     </div>
                   </div>
-                  <MiniTable widths={['17%','14%','7%','13%','10%','13%','10%','13%','3%']} columns={['Property','Lender','LVR %','Valuation','LV','Debt','Actual LVR','Equity','']} rows={(et.rows||[]).map((r,ri) => {
-                    const lv = (Number(r.valuation)||0) * (Number(r.lvr)||0) / 100
-                    const equity = lv - (Number(r.debt)||0)
+                  {/* New debt is a COLUMN, not a single row, because each row
+                      here is one lender's view of the same property — three
+                      lenders, three valuations, three different LVRs once the
+                      cash-out is added. One shared row couldn't produce three
+                      answers, which is the whole question being asked. */}
+                  <MiniTable
+                    // With the extra columns in, the rest give ground evenly
+                    // rather than Property and Lender keeping their width and
+                    // squeezing every figure — the money columns all sit at
+                    // 9%, which fits "$1,140,000" without wrapping.
+                    widths={et.includeNewDebt
+                      ? ['17%','12%','6%','9%','9%','9%','9%','9%','8%','9%','3%']
+                      : ['17%','14%','7%','13%','10%','13%','10%','13%','3%']}
+                    columns={et.includeNewDebt
+                      ? ['Property','Lender','LVR %','Valuation','LV','Existing Debt','New Debt','Total Debt','Actual LVR','Equity','']
+                      : ['Property','Lender','LVR %','Valuation','LV','Debt','Actual LVR','Equity','']}
+                    rows={(et.rows||[]).map((r,ri) => {
                     const val = Number(r.valuation)||0
-                    const debt = Number(r.debt)||0
-                    const actualLVR = val > 0 ? (debt / val * 100) : null
-                    return [
+                    const lv = val * (Number(r.lvr)||0) / 100
+                    const existingDebt = Number(r.debt)||0
+                    const newDebt = et.includeNewDebt ? (Number(r.newDebt)||0) : 0
+                    const totalDebt = existingDebt + newDebt
+                    // Equity is what is LEFT to draw: lending value less
+                    // everything owed against it, the new borrowing included.
+                    const equity = lv - totalDebt
+                    const actualLVR = val > 0 ? (totalDebt / val * 100) : null
+                    const beforeLVR = val > 0 ? (existingDebt / val * 100) : null
+                    const cells = [
                       <LiveText small value={r.property} onCommit={v=>updEquityRow(i,ri,'property',v)}/>,
                       <LiveText small value={r.lender} onCommit={v=>updEquityRow(i,ri,'lender',v)}/>,
                       <LiveNumber small value={r.lvr} onCommit={v=>updEquityRow(i,ri,'lvr',v)}/>,
                       <LiveNumberFormatted small value={r.valuation} onCommit={v=>updEquityRow(i,ri,'valuation',v)}/>,
                       fmtM(lv),
                       <LiveNumberFormatted small value={r.debt} onCommit={v=>updEquityRow(i,ri,'debt',v)}/>,
+                    ]
+                    if (et.includeNewDebt) {
+                      cells.push(
+                        <LiveNumberFormatted small value={r.newDebt} onCommit={v=>updEquityRow(i,ri,'newDebt',v)}/>,
+                        <span style={{ fontWeight:600 }}>{fmtM(totalDebt)}</span>,
+                      )
+                    }
+                    cells.push(
                       // Calculated only — debt against the bank's actual
                       // valuation, not editable. Distinct from the LVR %
                       // input above, which is an assumed/target rate used
                       // to work out lending value, not what's actually owed.
-                      <span style={{ color:'#7A8090' }}>{actualLVR != null ? `${actualLVR.toFixed(1)}%` : '—'}</span>,
+                      <span style={{ color:'#7A8090' }}>
+                        {actualLVR != null ? `${actualLVR.toFixed(1)}%` : '—'}
+                        {/* Where there IS new debt, the LVR it moves from is
+                            shown underneath — the figure on its own says
+                            where you end up but not what it cost. */}
+                        {et.includeNewDebt && newDebt !== 0 && beforeLVR != null && (
+                          <div style={{ fontSize:9.5, color:'#b91c1c', fontWeight:700, marginTop:2, whiteSpace:'nowrap' }}>
+                            from {beforeLVR.toFixed(1)}%
+                          </div>
+                        )}
+                      </span>,
                       <span style={{ color: equity < 0 ? '#dc2626' : '#16a34a', fontWeight:600 }}>{fmtM(equity)}</span>,
                       <button onClick={()=>rmEquityRow(i,ri)} style={rmBtnStyle}>✕</button>,
-                    ]
+                    )
+                    return cells
                   })} empty="No properties in this table yet"/>
                 </div>
               ))}
